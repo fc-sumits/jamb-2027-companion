@@ -1,11 +1,11 @@
 /* ============================================================
    Sturdy - Study tab v3: full-screen learn -> check -> recall
-   Sections -> topics -> subtopics (Biology fully curated from the
-   3 source playlists; other subjects use the syllabus list).
-   Checking a subtopic adds it to your LEARNED POOL. Recall and
-   ambushes only ever pull from checked material, cycling the
-   least-recently-studied topics first. Notes auto-become FSRS
-   flashcards.
+   Sections -> topics -> subtopics. Curated subjects (Biology,
+   Chemistry) come from VIDEO_MAP with their own playlists; other
+   subjects use the syllabus list. Checking a subtopic adds it to
+   your LEARNED POOL. Recall and ambushes only ever pull from
+   checked material, cycling the least-recently-studied topics
+   first. Notes auto-become FSRS flashcards.
 
    v3 fixes: every screen clears #app before rendering (content
    no longer stacks on navigation), checkbox toggles update in
@@ -22,6 +22,10 @@
    inline error box (with the exact API error code and a hint)
    instead of a transient toast, plus a version tag on the load
    button so the running code version is always visible.
+
+   v3.3: the curated-subject plumbing is generic — any subject in
+   VIDEO_MAP (now Chemistry too) gets its own playlists, video
+   index (per-subject cache key), notes and topic notes.
    ============================================================ */
 "use strict";
 
@@ -34,7 +38,7 @@ const Study = {
   _sel: null,         // selected subject for the tree view
   _lesson: null,      // unitId for the lesson view
   _recallScope: null, // array of units restricting the next recall
-  _ytIndex: null,     // resolved playlist items for this session
+  _ytIndex: {},       // resolved playlist items per subject { subject: items }
   _studied: null,     // learned-pool map cache (kv "studied")
 
   /* ---------- learned pool (checkboxes) ---------- */
@@ -64,13 +68,14 @@ const Study = {
 
   unitsFor(subject) {
     const out = [];
-    if (subject === "Biology" && window.VIDEO_MAP && VIDEO_MAP.Biology) {
-      VIDEO_MAP.Biology.sections.forEach(sec => {
+    const vm = window.VIDEO_MAP && VIDEO_MAP[subject];
+    if (vm && vm.sections) {
+      vm.sections.forEach(sec => {
         (sec.topics || []).forEach(t => {
           if (t.subs && t.subs.length) {
             t.subs.forEach(s => out.push({
-              id: "Biology|" + t.id + "|" + s.id,
-              subject: "Biology", section: sec.name,
+              id: subject + "|" + t.id + "|" + s.id,
+              subject, section: sec.name,
               topicId: t.id, topicName: t.name, name: s.name,
               keys: (s.keys || []).map(k => k.toLowerCase()),
               videos: s.videos || [], notes: s.notes || [],
@@ -78,8 +83,8 @@ const Study = {
             }));
           } else {
             out.push({
-              id: "Biology|" + t.id,
-              subject: "Biology", section: sec.name,
+              id: subject + "|" + t.id,
+              subject, section: sec.name,
               topicId: t.id, topicName: t.name, name: t.name,
               keys: (t.keys || []).map(k => k.toLowerCase()),
               videos: t.videos || [], notes: t.notes || [],
@@ -106,9 +111,8 @@ const Study = {
   },
 
   topicNotes(subject, topicId) {
-    if (subject === "Biology" && window.VIDEO_MAP && VIDEO_MAP.Biology && VIDEO_MAP.Biology.topicNotes) {
-      return VIDEO_MAP.Biology.topicNotes[topicId] || [];
-    }
+    const vm = window.VIDEO_MAP && VIDEO_MAP[subject];
+    if (vm && vm.topicNotes) return vm.topicNotes[topicId] || [];
     return [];
   },
 
@@ -151,12 +155,21 @@ const Study = {
   /* ---------- YouTube playlist index (playlist-first, cached) ---------- */
   normTitle(s) { return (s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); },
 
-  async videoIndex(force) {
-    const vm = window.VIDEO_MAP && VIDEO_MAP.Biology;
+  async videoIndex(force, subject) {
+    const vm = window.VIDEO_MAP && VIDEO_MAP[subject];
     if (!vm || !vm.playlists || !vm.playlists.length) return [];
+    const cacheKey = "study:ytindex:" + subject;
     if (!force) {
-      const hit = await DB.get("kv", "study:ytindex");
+      const hit = await DB.get("kv", cacheKey);
       if (hit && hit.items && hit.items.length) return hit.items;
+      /* one-time migration: Biology's pre-v3.3 index lived under the old key */
+      if (subject === "Biology") {
+        const legacy = await DB.get("kv", "study:ytindex");
+        if (legacy && legacy.items && legacy.items.length) {
+          await DB.set("kv", cacheKey, legacy);
+          return legacy.items;
+        }
+      }
     }
     if (!YT.hasKey()) { const e = new Error("NO_KEY"); e.code = "NO_KEY"; throw e; }
     const items = [];
@@ -175,7 +188,7 @@ const Study = {
         if (!pageToken) break;
       }
     }
-    if (items.length) await DB.set("kv", "study:ytindex", { items, date: U.todayISO() });
+    if (items.length) await DB.set("kv", cacheKey, { items, date: U.todayISO() });
     return items;
   },
 
@@ -254,10 +267,11 @@ Study.renderHome = async function (view) {
 
   const emo = { English: "📖", Physics: "⚛️", Chemistry: "⚗️", Biology: "🧬" };
   per.forEach((x, i) => {
+    const curated = window.VIDEO_MAP && VIDEO_MAP[x.s];
     const tile = html`<button class="subj-tile" style="animation-delay:${i * 70}ms">
       <span class="subj-emoji">${emo[x.s] || "📘"}</span>
       <span class="subj-info">
-        <span class="subj-name">${x.s}${x.s === "Biology" ? html`<em class="subj-tag">curated</em>` : ""}</span>
+        <span class="subj-name">${x.s}${curated ? html`<em class="subj-tag">curated</em>` : ""}</span>
         <span class="prog-bar"><div style="width:${x.pct}%"></div></span>
         <span class="prog-txt">${x.done}/${x.total} studied</span>
       </span>
@@ -376,11 +390,14 @@ function mountWatch(wb, unit) {
     p.querySelector('[data-act="tosettings"]').addEventListener("click", () => App.nav("settings"));
     return;
   }
-  if (Study._ytIndex && Study._ytIndex.length) {
-    Study.renderWatchList(wb, unit, Study._ytIndex);
+  const idx = Study._ytIndex[unit.subject];
+  if (idx && idx.length) {
+    Study.renderWatchList(wb, unit, idx);
     return;
   }
-  const b = html`<button class="cta-btn" data-act="load">Load video list from the 3 playlists<small style="display:block;font-weight:400;opacity:.8">v3.2 · ~4 quota units · cached after this</small></button>`;
+  const vm = window.VIDEO_MAP && VIDEO_MAP[unit.subject];
+  const nPl = vm && vm.playlists ? vm.playlists.length : 0;
+  const b = html`<button class="cta-btn" data-act="load">Load video list from the ${nPl} playlists<small style="display:block;font-weight:400;opacity:.8">v3.3 · ~${nPl + 1} quota units · cached after this</small></button>`;
   wb.appendChild(b);
   b.addEventListener("click", () => attemptLoad(wb, unit, b));
 }
@@ -390,12 +407,12 @@ async function attemptLoad(wb, unit, btn) {
   btn.innerHTML = "";
   btn.appendChild(html`<span>Loading playlists…</span>`);
   try {
-    Study._ytIndex = await Study.videoIndex(true);
-    const n = Study._ytIndex.length;
-    if (n) await DB.set("kv", "study:ytindex", { items: Study._ytIndex, date: U.todayISO() });
+    Study._ytIndex[unit.subject] = await Study.videoIndex(true, unit.subject);
+    const n = Study._ytIndex[unit.subject].length;
+    if (n) await DB.set("kv", "study:ytindex:" + unit.subject, { items: Study._ytIndex[unit.subject], date: U.todayISO() });
     U.toast(n ? "Loaded " + n + " videos from the playlists ✓" : "Loaded 0 videos from the playlists", 3200);
   } catch (e) {
-    Study._ytIndex = null;
+    Study._ytIndex[unit.subject] = null;
     mountWatchError(wb, unit, e);
     return;
   }

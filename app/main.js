@@ -231,12 +231,20 @@ async function boot() {
   await Settings.load();
   document.documentElement.setAttribute("data-theme", Settings.cache.theme);
 
-  // prefill the curated Biology playlists once (user can still edit in Settings)
+  // prefill the curated subject playlists once (user can still edit in Settings)
   try {
     const yt = Settings.cache.ytPlaylists || {};
-    if (!yt.Biology) {
-      const bio = "PL11XVymvna4LBiFISDoynUF4SclrMuEny,PLB0IxFe_OTeNVy1HW7FCM61YPk_ps0_4C,PL7BYUWfV903V4Ww-AbFekSWoio8mwJKZ9";
-      Settings.cache.ytPlaylists = Object.assign({}, yt, { Biology: bio });
+    const defaults = {
+      Biology: "PL11XVymvna4LBiFISDoynUF4SclrMuEny,PLB0IxFe_OTeNVy1HW7FCM61YPk_ps0_4C,PL7BYUWfV903V4Ww-AbFekSWoio8mwJKZ9",
+      Chemistry: "PLB0IxFe_OTeMkM7LFbAbnCUZcMSgbwURb,PLB0IxFe_OTeNSNITAXr1nuRPnTZ3-KGJD,PL7BYUWfV903WsD2Fh4_vAjnQfE-Hv-OZO,PL11XVymvna4IH19zP6epea1fS1KHMMz7e"
+    };
+    let dirty = false;
+    for (const subj of Object.keys(defaults)) {
+      if (yt[subj]) continue;
+      Settings.cache.ytPlaylists = Object.assign({}, Settings.cache.ytPlaylists || yt, { [subj]: defaults[subj] });
+      dirty = true;
+    }
+    if (dirty) {
       if (typeof Settings.save === "function") await Settings.save({ ytPlaylists: Settings.cache.ytPlaylists });
       else await DB.set("kv", "settings", Settings.cache);
     }

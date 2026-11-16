@@ -1,5 +1,5 @@
 /* Sturdy service worker - offline-first */
-const CACHE = "sturdy-v6";
+const CACHE = "sturdy-v7";
 const ASSETS = [
   "./", "./index.html", "./styles.css", "./app/study.css", "./manifest.webmanifest",
   "./app/core.js", "./app/ui.js", "./app/ai.js", "./app/youtube.js", "./app/badges.js", "./app/quiz.js",
@@ -8,7 +8,7 @@ const ASSETS = [
   "./data/week-01.js", "./data/week-02.js", "./data/week-03.js", "./data/week-04.js",
   "./data/week-05.js", "./data/week-06.js", "./data/week-07.js", "./data/week-08.js",
   "./data/week-09.js", "./data/week-10.js", "./data/week-11.js", "./data/week-12.js",
-  "./data/syllabus.js", "./data/videos-bio.js",
+  "./data/syllabus.js", "./data/videos-bio.js", "./data/videos-chem.js",
   "./icons/icon.svg", "./icons/icon-maskable.svg"
 ];
 
