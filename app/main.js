@@ -236,7 +236,8 @@ async function boot() {
     const yt = Settings.cache.ytPlaylists || {};
     const defaults = {
       Biology: "PL11XVymvna4LBiFISDoynUF4SclrMuEny,PLB0IxFe_OTeNVy1HW7FCM61YPk_ps0_4C,PL7BYUWfV903V4Ww-AbFekSWoio8mwJKZ9",
-      Chemistry: "PLB0IxFe_OTeMkM7LFbAbnCUZcMSgbwURb,PLB0IxFe_OTeNSNITAXr1nuRPnTZ3-KGJD,PL7BYUWfV903WsD2Fh4_vAjnQfE-Hv-OZO,PL11XVymvna4IH19zP6epea1fS1KHMMz7e"
+      Chemistry: "PLB0IxFe_OTeMkM7LFbAbnCUZcMSgbwURb,PLB0IxFe_OTeNSNITAXr1nuRPnTZ3-KGJD,PL7BYUWfV903WsD2Fh4_vAjnQfE-Hv-OZO,PL11XVymvna4IH19zP6epea1fS1KHMMz7e",
+      Physics: "PLB0IxFe_OTeNGNvA4H90087NP0YbFYKJl,PL7BYUWfV903W5FL51j3uB6eQYNldnkSGj"
     };
     let dirty = false;
     for (const subj of Object.keys(defaults)) {
